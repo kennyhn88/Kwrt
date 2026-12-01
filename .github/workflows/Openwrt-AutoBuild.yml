@@ -8,8 +8,17 @@
 
 name: Build OpenWrt
 
-on: 
+on:
   repository_dispatch:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Build CMCC RAX3000M for MediaTek Filogic
+        required: true
+        type: choice
+        default: mediatek_filogic
+        options:
+          - mediatek_filogic
 
 env:
   REPO_TOKEN: ${{ secrets.TOKEN_KIDDIN9 }}
@@ -31,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ["${{ github.event.client_payload.target }}"]
+        target: ["${{ github.event.client_payload.target || github.event.inputs.target || 'mediatek_filogic' }}"]
         
     steps:
     - name: Checkout
@@ -114,6 +123,9 @@ jobs:
     - name: Clone source code
       run: |
         set -x
+        if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          REPO_BRANCH="openwrt-25.12"
+        else
         TAG_INFO="$(curl -gs -H 'Content-Type: application/json' \
            -H "Authorization: Bearer ${{ secrets.TOKEN_KIDDIN9 }}" \
            -X POST -d '{ "query": "query {repository(owner: \"openwrt\", name: \"openwrt\") {refs(refPrefix: \"refs/tags/\", first: 4, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) {nodes {name target { ... on Tag {tagger {date}}}}}}}"}' https://api.github.com/graphql)"
@@ -123,6 +135,7 @@ jobs:
         #REPO_BRANCH="openwrt-25.12"
         else
         REPO_BRANCH="openwrt-25.12"
+        fi
         fi
         #echo "CONFIG_VERSION_REPO=\"https://dl.openwrt.ai/releases/`echo $REPO_BRANCH  | cut -d . -f 1,2 | sed -e 's/^v//'`\"">>devices/common/.config
         if [[ ! "${{ env.REPO_BRANCH }}" && "$REPO_URL" == "https://github.com/openwrt/openwrt" ]]; then
@@ -192,6 +205,11 @@ jobs:
           /bin/bash "devices/${{matrix.target}}/$DIY_SH"
         fi
         cp -Rf ./diy/* ./ || true
+
+    - name: Configure CMCC RAX3000M eMMC build
+      if: github.event_name == 'workflow_dispatch'
+      run: |
+        cat devices/mediatek_filogic/rax3000m-emmc.config >> openwrt/.config
 
     - name: Apply patches
       run: |
